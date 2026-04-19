@@ -3,165 +3,131 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wingo Bot Auto-Detect</title>
+  <title>Wingo Bot</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
-      width: 340px;
+      width: 320px;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      font-size: 13px;
+      font-size: 14px;
       background: #0f172a;
       color: #e2e8f0;
     }
 
     .header {
       background: linear-gradient(135deg, #7c3aed, #db2777);
-      padding: 16px;
+      padding: 14px 16px;
       display: flex;
       align-items: center;
       gap: 10px;
     }
-
-    .header-icon { font-size: 28px; }
-    .header-text h1 { font-size: 15px; font-weight: 700; color: #fff; }
-    .header-text p { font-size: 11px; color: #f9a8d4; margin-top: 2px; }
-
+    .header h1 { font-size: 15px; font-weight: 700; color: #fff; }
+    .header p  { font-size: 11px; color: #f9a8d4; margin-top: 2px; }
     .badge {
       margin-left: auto;
-      background: rgba(255,255,255,0.2);
-      color: #fff;
-      font-size: 10px;
-      font-weight: 700;
-      padding: 3px 8px;
-      border-radius: 99px;
+      background: rgba(255,255,255,0.25);
+      color: #fff; font-size: 10px; font-weight: 700;
+      padding: 3px 8px; border-radius: 99px;
     }
 
     .status-bar {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 10px 16px;
+      display: flex; align-items: center; gap: 8px;
+      padding: 10px 14px;
       background: #1e293b;
       border-bottom: 1px solid #334155;
     }
-
-    .status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-    .status-dot.ok { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
-    .status-dot.warn { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
-    .status-dot.error { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
-
-    .status-text { font-size: 12px; color: #94a3b8; flex: 1; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+    .dot.ok    { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
+    .dot.warn  { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
+    .dot.error { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
+    #statusText { font-size: 12px; color: #94a3b8; flex: 1; }
     .toggle-btn {
-      font-size: 11px; padding: 3px 8px;
-      border-radius: 4px; border: 1px solid #475569;
+      font-size: 12px; padding: 4px 10px;
+      border-radius: 5px; border: 1px solid #475569;
       background: #334155; color: #e2e8f0; cursor: pointer;
     }
     .toggle-btn.active { background: #16a34a; border-color: #16a34a; color: #fff; }
 
-    .section { padding: 14px 16px; border-bottom: 1px solid #1e293b; }
+    .section { padding: 12px 14px; border-bottom: 1px solid #1e293b; }
     .section-title {
       font-size: 10px; font-weight: 700; text-transform: uppercase;
-      letter-spacing: 0.08em; color: #64748b; margin-bottom: 10px;
+      letter-spacing: 0.07em; color: #64748b; margin-bottom: 8px;
     }
 
     label { display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px; }
 
-    input[type="text"], input[type="password"] {
-      width: 100%; padding: 8px 10px;
+    input {
+      width: 100%; padding: 9px 10px;
       background: #1e293b; border: 1px solid #334155;
       border-radius: 6px; color: #e2e8f0;
-      font-size: 12px; font-family: monospace;
-      margin-bottom: 10px; outline: none;
-      transition: border-color 0.2s;
+      font-size: 13px; font-family: monospace;
+      margin-bottom: 8px; outline: none;
     }
     input:focus { border-color: #a855f7; }
 
     .btn {
-      width: 100%; padding: 9px; border-radius: 6px;
-      border: none; font-size: 13px; font-weight: 600;
-      cursor: pointer; transition: opacity 0.15s;
+      width: 100%; padding: 10px; border-radius: 6px;
+      border: none; font-size: 14px; font-weight: 600;
+      cursor: pointer; background: #7c3aed; color: #fff;
     }
-    .btn:hover { opacity: 0.85; }
-    .btn-primary { background: #7c3aed; color: #fff; }
+    .btn:active { opacity: 0.8; }
 
     .msg {
       margin-top: 8px; padding: 8px 10px;
-      border-radius: 6px; font-size: 11px; display: none;
+      border-radius: 6px; font-size: 12px;
+      display: none;
     }
-    .msg.ok { background: #14532d; color: #86efac; display: block; }
+    .msg.ok    { background: #14532d; color: #86efac; display: block; }
     .msg.error { background: #450a0a; color: #fca5a5; display: block; }
-    .msg.info { background: #1e3a5f; color: #93c5fd; display: block; }
+    .msg.info  { background: #1e3a5f; color: #93c5fd; display: block; }
 
-    .stats {
-      display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;
-    }
-    .stat-card {
-      background: #1e293b; border-radius: 6px;
-      padding: 10px; text-align: center;
-    }
+    .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+    .stat-card { background: #1e293b; border-radius: 6px; padding: 8px; text-align: center; }
     .stat-value { font-size: 20px; font-weight: 700; color: #a78bfa; }
     .stat-label { font-size: 10px; color: #64748b; margin-top: 2px; }
 
-    .manual-grid { display: flex; gap: 6px; flex-wrap: wrap; }
-
+    .num-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
     .num-btn {
-      width: 36px; height: 36px; border-radius: 8px; border: none;
-      background: #334155; color: #e2e8f0; font-size: 14px; font-weight: 700;
-      cursor: pointer; transition: background 0.15s;
+      padding: 10px 0; border-radius: 7px; border: none;
+      background: #334155; color: #e2e8f0;
+      font-size: 15px; font-weight: 700; cursor: pointer;
     }
-    .num-btn:hover { background: #a855f7; }
+    .num-btn:active { background: #a855f7; }
 
-    .instructions {
-      background: #1e293b; border-radius: 6px; padding: 10px;
-      font-size: 11px; color: #94a3b8; line-height: 1.6;
-    }
-    .instructions strong { color: #e2e8f0; }
-
-    .android-note {
-      background: #1c1917; border: 1px solid #44403c;
-      border-radius: 6px; padding: 10px; font-size: 11px;
-      color: #a8a29e; line-height: 1.6; margin-top: 8px;
-    }
-    .android-note strong { color: #fbbf24; }
-
-    .footer {
-      padding: 10px 16px; text-align: center;
-      font-size: 10px; color: #475569;
-    }
+    .footer { padding: 8px; text-align: center; font-size: 10px; color: #475569; }
   </style>
 </head>
 <body>
 
   <div class="header">
-    <div class="header-icon">🦊</div>
-    <div class="header-text">
+    <div>
       <h1>Wingo Bot Auto-Detect</h1>
-      <p>Firefox / Android Edition</p>
+      <p>Firefox Android Edition</p>
     </div>
-    <span class="badge">FF</span>
+    <span class="badge">v1.2</span>
   </div>
 
   <div class="status-bar">
-    <div class="status-dot warn" id="statusDot"></div>
-    <span class="status-text" id="statusText">Not configured</span>
+    <div class="dot warn" id="statusDot"></div>
+    <span id="statusText">Loading...</span>
     <button class="toggle-btn" id="toggleBtn">—</button>
   </div>
 
   <div class="section">
     <div class="section-title">Setup</div>
-    <label>Webhook URL (from bot → 🌐 Browser Link)</label>
-    <input type="text" id="webhookUrl" placeholder="https://your-replit-url/api" />
-    <label>Secret Key (from bot → 🌐 Browser Link)</label>
-    <input type="password" id="webhookSecret" placeholder="Paste your secret key here" />
-    <button class="btn btn-primary" id="saveBtn">💾 Save & Connect</button>
+    <label>Server URL (from bot → Browser Link)</label>
+    <input type="url" id="webhookUrl" placeholder="https://your-replit-url" autocomplete="off" />
+    <label>Secret Key (from bot → Browser Link)</label>
+    <input type="text" id="webhookSecret" placeholder="Paste secret key here" autocomplete="off" />
+    <button class="btn" id="saveBtn">Save &amp; Connect</button>
     <div class="msg" id="saveMsg"></div>
   </div>
 
   <div class="section">
-    <div class="section-title">Manual Override</div>
-    <div class="manual-grid" id="manualBtns"></div>
-    <div class="msg info" id="manualMsg" style="display:none;margin-top:8px;"></div>
+    <div class="section-title">Manual — tap the result number</div>
+    <div class="num-grid" id="manualBtns"></div>
+    <div class="msg" id="manualMsg"></div>
   </div>
 
   <div class="section">
@@ -182,22 +148,9 @@
     </div>
   </div>
 
-  <div class="section">
-    <div class="section-title">How It Works</div>
-    <div class="instructions">
-      <strong>1.</strong> Get secret from Telegram → 🌐 Browser Link<br>
-      <strong>2.</strong> Paste URL + Secret above, tap Save<br>
-      <strong>3.</strong> Open 91club in this browser<br>
-      <strong>4.</strong> Results auto-sent to your bot ✅
-    </div>
-    <div class="android-note">
-      <strong>📱 Firefox Android:</strong> Go to <em>Settings → Add-ons</em> to find this extension after installing via Firefox for Android.
-    </div>
-  </div>
+  <div class="footer">Always-On • Firefox Android Compatible</div>
 
-  <div class="footer">Wingo Bot Auto-Detect v1.1 • Always-On • Firefox / Android Compatible</div>
-
-  <script src="browser-polyfill.js"></script>
+  <!-- Load popup.js last, no polyfill needed — Firefox has browser.* natively -->
   <script src="popup.js"></script>
 </body>
 </html>
