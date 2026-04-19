@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "wM_IhPwxoKmNgHrnRRZZs"
+uri = "file://wingo-bot-firefox-v1.1.zip"
+type = "unspecified"
+title = "Wingo Bot Firefox Extension v1.1 (Fixed)"
