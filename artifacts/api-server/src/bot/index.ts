@@ -128,15 +128,15 @@ async function getOrCreateWebhookSecret(userId: number, username: string): Promi
 
 function getWebhookBaseUrl(): string {
   const domain = process.env.REPLIT_DEV_DOMAIN;
-  if (domain) return `https://${domain}/api`;
-  return `http://localhost:${process.env.PORT ?? 3000}/api`;
+  if (domain) return `https://${domain}`;
+  return `http://localhost:${process.env.PORT ?? 3000}`;
 }
 
 function buildJsSnippet(webhookUrl: string, secret: string): string {
   return (
     `javascript:(function(){` +
     `var s='${secret}';` +
-    `var u='${webhookUrl}/webhook/result';` +
+    `var u='${webhookUrl}/api/webhook/result';` +
     `function send(n,p){` +
     `fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},` +
     `body:JSON.stringify({secret:s,number:n,period:p})})` +
@@ -609,7 +609,7 @@ async function sendBrowserLink(userId: number, username: string, replyFn: Functi
   await replyFn(
     `📋 *Quick Console Code:*\n\n` +
     `\`\`\`javascript\n` +
-    `fetch('${baseUrl}/webhook/result',{\n` +
+    `fetch('${baseUrl}/api/webhook/result',{\n` +
     `  method:'POST',\n` +
     `  headers:{'Content-Type':'application/json'},\n` +
     `  body:JSON.stringify({\n` +
