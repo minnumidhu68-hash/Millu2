@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wingo Bot Auto-Detect</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      width: 340px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 13px;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+
+    .header {
+      background: linear-gradient(135deg, #1e40af, #7c3aed);
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .header-icon { font-size: 28px; }
+
+    .header-text h1 {
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .header-text p {
+      font-size: 11px;
+      color: #bfdbfe;
+      margin-top: 2px;
+    }
+
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      background: #1e293b;
+      border-bottom: 1px solid #334155;
+    }
+
+    .status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .status-dot.ok { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
+    .status-dot.warn { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
+    .status-dot.error { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
+
+    .status-text { font-size: 12px; color: #94a3b8; flex: 1; }
+
+    .toggle-btn {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 4px;
+      border: 1px solid #475569;
+      background: #334155;
+      color: #e2e8f0;
+      cursor: pointer;
+    }
+
+    .toggle-btn.active { background: #16a34a; border-color: #16a34a; color: #fff; }
+
+    .section {
+      padding: 14px 16px;
+      border-bottom: 1px solid #1e293b;
+    }
+
+    .section-title {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      margin-bottom: 10px;
+    }
+
+    label {
+      display: block;
+      font-size: 11px;
+      color: #94a3b8;
+      margin-bottom: 4px;
+    }
+
+    input[type="text"], input[type="password"] {
+      width: 100%;
+      padding: 8px 10px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      color: #e2e8f0;
+      font-size: 12px;
+      font-family: monospace;
+      margin-bottom: 10px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input:focus { border-color: #3b82f6; }
+
+    .btn {
+      width: 100%;
+      padding: 9px;
+      border-radius: 6px;
+      border: none;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+
+    .btn:hover { opacity: 0.85; }
+
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-success { background: #16a34a; color: #fff; }
+    .btn-danger { background: #dc2626; color: #fff; }
+    .btn-secondary { background: #334155; color: #e2e8f0; }
+
+    .msg {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      display: none;
+    }
+
+    .msg.ok { background: #14532d; color: #86efac; display: block; }
+    .msg.error { background: #450a0a; color: #fca5a5; display: block; }
+    .msg.info { background: #1e3a5f; color: #93c5fd; display: block; }
+
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
+
+    .stat-card {
+      background: #1e293b;
+      border-radius: 6px;
+      padding: 10px;
+      text-align: center;
+    }
+
+    .stat-value {
+      font-size: 20px;
+      font-weight: 700;
+      color: #60a5fa;
+    }
+
+    .stat-label {
+      font-size: 10px;
+      color: #64748b;
+      margin-top: 2px;
+    }
+
+    .instructions {
+      background: #1e293b;
+      border-radius: 6px;
+      padding: 10px;
+      font-size: 11px;
+      color: #94a3b8;
+      line-height: 1.6;
+    }
+
+    .instructions strong { color: #e2e8f0; }
+
+    .footer {
+      padding: 10px 16px;
+      text-align: center;
+      font-size: 10px;
+      color: #475569;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div class="header-icon">🤖</div>
+    <div class="header-text">
+      <h1>Wingo Bot Auto-Detect</h1>
+      <p>Sends results to Telegram automatically</p>
+    </div>
+  </div>
+
+  <div class="status-bar">
+    <div class="status-dot warn" id="statusDot"></div>
+    <span class="status-text" id="statusText">Not configured</span>
+    <button class="toggle-btn" id="toggleBtn">Enable</button>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Setup</div>
+
+    <label>Webhook URL (from bot → 🌐 Browser Link)</label>
+    <input type="text" id="webhookUrl" placeholder="https://your-replit-url/api" />
+
+    <label>Secret Key (from bot → 🌐 Browser Link)</label>
+    <input type="password" id="webhookSecret" placeholder="Paste your secret key here" />
+
+    <button class="btn btn-primary" id="saveBtn">💾 Save & Connect</button>
+    <div class="msg" id="saveMsg"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Manual Override</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;" id="manualBtns">
+      <!-- 0-9 buttons injected by JS -->
+    </div>
+    <div class="msg info" id="manualMsg" style="display:none;margin-top:8px;"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Session Stats</div>
+    <div class="stats">
+      <div class="stat-card">
+        <div class="stat-value" id="statSent">0</div>
+        <div class="stat-label">Sent</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statWins" style="color:#4ade80">0</div>
+        <div class="stat-label">Wins</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statLosses" style="color:#f87171">0</div>
+        <div class="stat-label">Losses</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">How It Works</div>
+    <div class="instructions">
+      <strong>1.</strong> Get your secret from Telegram bot → 🌐 Browser Link<br>
+      <strong>2.</strong> Paste the URL and secret above, click Save<br>
+      <strong>3.</strong> Open 91club — the extension runs automatically<br>
+      <strong>4.</strong> Each round result is sent to your bot instantly ✅
+    </div>
+  </div>
+
+  <div class="footer">Wingo Bot Auto-Detect v1.0 • Works on all Wingo platforms</div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
