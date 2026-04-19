@@ -1,140 +1,126 @@
-// Background script (Firefox MV2) — PERSISTENT with retry queue
-// persistent:true keeps this script alive even when the 91club tab is closed or
-// you switch to another app. Results are queued and retried if the server is
-// temporarily unreachable.
+// Background script v1.3 — persistent, handles notifications + retries pending results
+// Content script now sends directly; background handles:
+//   1. Showing win/loss notifications
+//   2. Retrying results that failed while Firefox was in background
 
-const api = typeof browser !== 'undefined' ? browser : chrome;
+const api = (typeof browser !== 'undefined' && browser.storage) ? browser : chrome;
 
-api.runtime.onInstalled.addListener(() => {
-  console.log('[WingoBot] Extension installed/updated');
-});
+// ── Retry any pending results saved by content script ────────────────────────
 
-// ── Result retry queue ───────────────────────────────────────────────────────
-// If the server can't be reached, results are stored here and retried.
-
-const retryQueue = new Map(); // periodKey -> { webhookUrl, webhookSecret, number, period, attempts, timer }
-
-async function sendToWebhook(webhookUrl, webhookSecret, number, period, attemptCount) {
-  attemptCount = attemptCount || 0;
-  const periodKey = period ? `p_${period}` : `n_${number}_${Date.now()}`;
-
-  // Note: URL must include /api prefix since Replit routes API under /api
-  const url = `${webhookUrl}/api/webhook/result`;
-
+function retryPending() {
   try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ secret: webhookSecret, number, period }),
+    api.storage.local.get(['pendingResults'], function (data) {
+      const list = data.pendingResults || [];
+      if (list.length === 0) return;
+
+      console.log('[WingoBot BG] Retrying', list.length, 'pending result(s)...');
+
+      const remaining = [];
+
+      list.forEach(function (item) {
+        // Drop anything older than 10 minutes — too stale to be useful
+        if (Date.now() - item.savedAt > 600000) {
+          console.log('[WingoBot BG] Dropped stale result:', item.number);
+          return;
+        }
+
+        fetch(item.webhookUrl + '/api/webhook/result', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            secret: item.webhookSecret,
+            number: item.number,
+            period: item.period,
+          }),
+        })
+          .then(function (res) { return res.json(); })
+          .then(function (d) {
+            console.log('[WingoBot BG] Pending result sent OK:', d);
+            showNotification(
+              d.won === true  ? 'WIN! (retry) Result sent'
+              : d.won === false ? 'LOSS (retry) Result sent'
+              : 'Result sent (retry)',
+              'Number: ' + item.number
+            );
+          })
+          .catch(function (err) {
+            console.warn('[WingoBot BG] Retry failed, keeping:', err.message);
+            remaining.push(item);
+          });
+      });
+
+      // After giving fetches time to complete, save only the ones still failing
+      setTimeout(function () {
+        api.storage.local.set({ pendingResults: remaining });
+      }, 10000);
     });
-
-    const data = await res.json();
-    console.log('[WingoBot BG] Result sent OK:', data);
-
-    // Clear any retry entry on success
-    if (retryQueue.has(periodKey)) {
-      clearTimeout(retryQueue.get(periodKey).timer);
-      retryQueue.delete(periodKey);
-    }
-
-    const won = data.won;
-    showNotification(
-      won === true  ? '🏆 WIN! Wingo Bot notified'
-      : won === false ? '❌ LOSS — Wingo Bot notified'
-      : '🎯 Result sent to Wingo Bot',
-      `Number: ${number} | Period: ${period ?? '—'}`
-    );
-
-    api.storage.local.get(['sessionStats']).then((d) => {
-      const stats = d.sessionStats || { sent: 0, wins: 0, losses: 0 };
-      stats.sent++;
-      if (won === true) stats.wins++;
-      else if (won === false) stats.losses++;
-      api.storage.local.set({ sessionStats: stats });
-    }).catch(() => {});
-
-    return { ok: true, won: data.won, error: null };
-
-  } catch (err) {
-    console.error('[WingoBot BG] Fetch error:', err.message, `(attempt ${attemptCount + 1})`);
-
-    // Retry up to 8 times with exponential backoff (5s, 10s, 20s, 40s, 60s, 60s, 60s, 60s)
-    if (attemptCount < 8) {
-      const delay = Math.min(5000 * Math.pow(2, attemptCount), 60000);
-      console.log(`[WingoBot BG] Retrying in ${delay / 1000}s...`);
-
-      if (attemptCount === 0) {
-        showNotification(
-          '⚠️ Wingo Bot — Connection Error',
-          `Retrying in ${delay / 1000}s... (result ${number} saved)`
-        );
-      }
-
-      const timer = setTimeout(() => {
-        sendToWebhook(webhookUrl, webhookSecret, number, period, attemptCount + 1);
-      }, delay);
-
-      retryQueue.set(periodKey, { webhookUrl, webhookSecret, number, period, attempts: attemptCount + 1, timer });
-    } else {
-      retryQueue.delete(periodKey);
-      showNotification(
-        '❌ Wingo Bot — Send Failed',
-        `Result ${number} could not reach the server. Enter it manually in the bot.`
-      );
-    }
-
-    return { ok: false, won: null, error: err.message };
-  }
+  } catch (e) {}
 }
+
+// ── Set up alarm to retry pending results every minute ────────────────────────
+
+try {
+  api.alarms.create('retryPending', { periodInMinutes: 1 });
+  api.alarms.onAlarm.addListener(function (alarm) {
+    if (alarm.name === 'retryPending') retryPending();
+  });
+} catch (e) {}
+
+// Also retry immediately on startup / install
+try {
+  api.runtime.onInstalled.addListener(function () {
+    console.log('[WingoBot] Installed/updated v1.3');
+    retryPending();
+  });
+  api.runtime.onStartup.addListener(function () {
+    console.log('[WingoBot] Browser started — checking pending results');
+    retryPending();
+  });
+} catch (e) {}
+
+// ── Show notification helper ─────────────────────────────────────────────────
 
 function showNotification(title, message) {
   try {
     api.notifications.create({
       type: 'basic',
       iconUrl: 'icons/icon48.png',
-      title,
-      message,
+      title: title,
+      message: message,
       priority: 2,
     });
-  } catch (e) {
-    console.warn('[WingoBot] Notification error:', e);
-  }
+  } catch (e) {}
 }
 
 // ── Message handler ──────────────────────────────────────────────────────────
 
-api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+api.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
 
-  if (msg.type === 'SEND_RESULT') {
-    const { webhookUrl, webhookSecret, number, period } = msg;
-
-    sendToWebhook(webhookUrl, webhookSecret, number, period, 0)
-      .then((result) => sendResponse(result))
-      .catch((err) => sendResponse({ ok: false, won: null, error: err.message }));
-
-    return true; // Keep channel open for async sendResponse
-  }
-
+  // Content script reports a successful send — show notification
   if (msg.type === 'RESULT_SENT') {
-    const won = msg.won;
+    var won = msg.won;
     showNotification(
-      won === true  ? '🏆 WIN! Wingo Bot notified'
-      : won === false ? '❌ LOSS — Wingo Bot notified'
-      : '🎯 Result sent to Wingo Bot',
-      `Number: ${msg.number} | Period: ${msg.period ?? '—'}`
+      won === true  ? 'WIN! Wingo Bot notified'
+      : won === false ? 'LOSS — Wingo Bot notified'
+      : 'Result sent to Wingo Bot',
+      'Number: ' + msg.number + ' | Period: ' + (msg.period || '—')
     );
     return false;
-  }
-
-  if (msg.type === 'GET_CONFIG') {
-    api.storage.local.get(['webhookSecret', 'webhookUrl', 'enabled'])
-      .then((data) => sendResponse(data))
-      .catch(() => sendResponse({}));
-    return true;
   }
 
   if (msg.type === 'PING') {
     sendResponse({ alive: true });
     return false;
   }
+
+  if (msg.type === 'GET_CONFIG') {
+    try {
+      api.storage.local.get(['webhookSecret', 'webhookUrl', 'enabled'], function (data) {
+        sendResponse(data);
+      });
+    } catch (e) { sendResponse({}); }
+    return true;
+  }
 });
+
+console.log('[WingoBot BG] Background script v1.3 loaded');
