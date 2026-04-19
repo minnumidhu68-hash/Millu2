@@ -31,7 +31,10 @@ function getCurrentStreak(results: WingoResult[]): {
 }
 
 function antiColor(c: WingoColor): WingoColor {
-  return c === "Red" ? "Green" : "Red";
+  if (c === "Red") return "Green";
+  if (c === "Green") return "Red";
+  // Violet (0=Red side, 5=Green side) — default to Green as the safer opposite
+  return "Green";
 }
 
 function detectAlternating(results: WingoResult[]): boolean {

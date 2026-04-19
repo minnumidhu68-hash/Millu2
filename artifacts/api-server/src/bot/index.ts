@@ -694,18 +694,53 @@ bot.hears("🧩 Extension Setup", async (ctx) => {
 
 // ── Shared predict function (used by button + auto-predict after result) ──────
 
+// Map Violet actual color to the dominant betting color so Level 2/3 predictors
+// never get stuck following Violet (which only covers 2 numbers out of 10).
+function resolveActualColor(
+  row: { actualColor?: string | null; actualNumber?: number | null } | undefined,
+  fallback: WingoColor
+): WingoColor {
+  const color = row?.actualColor as WingoColor | null | undefined;
+  if (!color) return fallback;
+  if (color !== "Violet") return color;
+  // Violet = 0 (Red+Violet) or 5 (Green+Violet) — follow the non-Violet side
+  return (row?.actualNumber === 0) ? "Red" : "Green";
+}
+
 export async function sendNextPrediction(
   userId: number,
   username: string,
   chatId: number,
   replyFn: (msg: string, extra?: any) => Promise<any>
 ) {
-  const [{ nextLevel, cycleId, cycleHistory }, recentNumbers, settings] =
+  const [{ nextLevel, cycleId, cycleHistory, lastPred }, recentNumbers, settings] =
     await Promise.all([
       getUserState(userId),
       getRecentNumbers(40),
       getUserSettings(userId),
     ]);
+
+  // ── Guard: don't stack duplicate pending predictions ──────────────────────
+  // If there is already a pending prediction (won=null), just re-send it
+  // instead of creating a new one. This prevents the predictions from getting
+  // stuck when the user taps Predict multiple times or the webhook fires twice.
+  if (lastPred && lastPred.won === null) {
+    const predSize: WingoSize = (lastPred.predNumber ?? 0) >= 5 ? "Big" : "Small";
+    const predColor = lastPred.predColor as WingoColor;
+    const currentBet = martingale(settings.baseBet, lastPred.level);
+    await replyFn(
+      `🎯 *${levelBadge(lastPred.level)} Prediction* _(already active)_\n` +
+      `━━━━━━━━━━━━━━━━━━\n\n` +
+      `🗓 *Period:* \`${lastPred.period}\`\n` +
+      `🎨 *Color:* ${colorEmoji(predColor)} *${predColor}*\n` +
+      `📏 *Size:* ${sizeEmoji(predSize)}\n` +
+      `🔢 *Number:* #${lastPred.predNumber}\n\n` +
+      `👉 *Bet NOW: ${settings.currency}${currentBet}* on ${colorEmoji(predColor)} *${predColor}*\n` +
+      `\n_Waiting for this round's result — tap_ ✅ *Enter Result* _when done_`,
+      { parse_mode: "Markdown", ...mainMenuKeyboard() }
+    );
+    return;
+  }
 
   const recentResults = buildRecentResults(recentNumbers);
 
@@ -713,14 +748,12 @@ export async function sendNextPrediction(
   if (nextLevel === 1) {
     pred = predictLevel1(recentResults);
   } else if (nextLevel === 2) {
-    const level1ActualColor =
-      (cycleHistory.find((r) => r.level === 1)?.actualColor as WingoColor) ??
-      "Green";
+    const level1Row = cycleHistory.find((r) => r.level === 1);
+    const level1ActualColor = resolveActualColor(level1Row ?? undefined, "Green");
     pred = predictLevel2(recentResults, level1ActualColor);
   } else {
-    const level2ActualColor =
-      (cycleHistory.find((r) => r.level === 2)?.actualColor as WingoColor) ??
-      "Red";
+    const level2Row = cycleHistory.find((r) => r.level === 2);
+    const level2ActualColor = resolveActualColor(level2Row ?? undefined, "Red");
     pred = predictLevel3(recentResults, level2ActualColor);
   }
 
